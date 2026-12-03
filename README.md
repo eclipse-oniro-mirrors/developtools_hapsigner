@@ -327,3 +327,184 @@ The following scripts and configuration files are located in the **autosign** di
 
 ## Repositories Involved
    N/A
+
+# Binary Sign Tool
+
+* Introduction
+* Directory Structure
+* Constraints
+* Build
+* Usage
+  * Files Related to Signing
+  * Usage Guidelines
+  * API Description
+* Repositories Involved
+
+## Introduction
+
+To ensure the integrity and reliable source of binary files loaded by OpenHarmony, binary ELF files must be signed. Only signed binary files can run and be debugged on real devices. This repository provides the source code of the binary signing tool, which supports signing binary ELF files (executable bin or so files).
+On devices that support the mandatory code signing mechanism, this mechanism provides runtime validity check and integrity protection for binary files, eliminating execution of unreviewed malicious code on devices and malicious tampering of binary file code by attackers.
+
+
+## Directory Structure
+
+    developtools_hapsigner
+
+    ├── binary_sign_tool         # Root directory of the binary signing tool
+          ├── api                # Signing API
+          ├── cmd                # Command line input
+          ├── codesigning        # Code signing module
+          ├── common             # Common classes
+          ├── hap                # Signing and verification
+          ├── java               # Source code of the Java binary signing tool
+          ├── main.cpp           # Program entry
+          ├── profile            # Profile signing and verification
+          ├── signer             # Signer factory
+          ├── utils              # Utility classes
+    ├── dist                     # SDK preconfigured files
+
+
+## Constraints
+
+**Java version constraints**
+
+- The binary signing tool is developed in Java and must run in Java 8 or later.
+
+**C++ version constraints**
+
+- The binary signing tool (binary-sign-tool) is built in the ohos-sdk form based on the OpenHarmony standard system. Before using it, configure the OpenHarmony development environment. The language standard must be C++17 or later.
+
+## Build
+
+**Java build procedure**
+
+ 1. The tool is built with Maven 3. Check that Maven 3 of the correct version has been installed and configured.
+
+        mvn -version
+
+ 2. Download the code, open the directory **developtools_hapsigner/binary_sign_tool/java**, and run the following command to build the package:
+
+        mvn package
+
+ 3. The binary file is generated in the **./build/libs** directory.
+
+**C++ build procedure**
+
+1. Build the signing tool in ohos-sdk form.
+   + **Release** version (default): build the tool directly.
+   + **Debug** version (with additional debug logs): add defines = [ "SIGNATURE_LOG_DEBUG" ] to binary_sign_tool/BUILD.gn.
+
+2. Build command: ./build.sh --product-name ohos-sdk
+
+3. Build artifact path: /openharmony_master/out/sdk/ohos-sdk
+
+**Special notes**:
+
+1. The tool supports only the **ECC** key algorithm. RSA is not supported.
+
+2. The tool supports only the PKCS#12 keystore format. The supported keystore file extension is .p12.
+
+3. The tool supports interactive input of keyPwd and keystorePwd. When a password parameter is left empty and password verification fails, you are prompted to enter the password manually. The input times out after 30 seconds.
+
+## Usage
+### Files Related to Signing
+
+You can obtain the following signing-related files from the SDK:
+
+```
+KeyStore (KS) file: OpenHarmony.p12
+Signing certificate: OpenHarmonyApplication.pem
+Signing tool: binary-sign-tool.jar/binary-sign-tool
+```
+
+### Usage Guidelines
+
+(1) The command examples of the binary signing tool (binary-sign-tool) are as follows:
+
+​      **Java:**
+```shell
+// Sign with a certificate
+java -jar binary-sign-tool.jar sign -keyAlias "openharmony application release" -signAlg "SHA256withECDSA" -appCertFile "OpenHarmonyApplication.pem" -profileFile "SgnedReleaseProfileTemplate.p7b" -profileSigned "1" -inFile "unsigned.elf" -keystoreFile "OpenHarmony.p12" -outFile "signed.elf" -keyPwd "123456" -keystorePwd "123456" -moduleFile "module.json"
+
+// Self-sign on the local machine
+java -jar binary-sign-tool.jar sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1"
+
+// Skip code signing and write only the profile/permission sections
+java -jar binary-sign-tool.jar sign -inFile "unsigned.elf" -outFile "signed.elf" -profileFile "SgnedReleaseProfileTemplate.p7b" -moduleFile "module.json" -skipCodeSign "true"
+
+// Sign in quiet mode, outputting only the final result
+java -jar binary-sign-tool.jar sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1" -quiet "true"
+
+// Display the signature information of a binary file
+java -jar binary-sign-tool.jar display-sign -inFile "signed.elf"
+```
+
+​      **C++:**
+```shell
+// Sign with a certificate
+binary-sign-tool sign -keyAlias "openharmony application release" -signAlg "SHA256withECDSA" -appCertFile "OpenHarmonyApplication.pem" -profileFile "SgnedReleaseProfileTemplate.p7b" -profileSigned "1" -inFile "unsigned.elf" -keystoreFile "OpenHarmony.p12" -outFile "signed.elf" -keyPwd "123456" -keystorePwd "123456" -moduleFile "module.json"
+
+// Self-sign on the local machine
+binary-sign-tool sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1"
+
+// Skip code signing and write only the profile/permission sections
+binary-sign-tool sign -inFile "unsigned.elf" -outFile "signed.elf" -profileFile "SgnedReleaseProfileTemplate.p7b" -moduleFile "module.json" -skipCodeSign "true"
+
+// Sign in quiet mode, outputting only the final result
+binary-sign-tool sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1" -quiet "true"
+
+// Display the signature information of a binary file
+binary-sign-tool display-sign -inFile "signed.elf"
+```
+
+The parameters in the preceding commands are described as follows:
+
+    sign: Sign a binary file.
+         ├── -keyAlias          # Key alias, which is mandatory for certificate signing and case-insensitive.
+         ├── -keyPwd            # Key password. It is optional.
+         ├── -appCertFile       # Signing certificate file (certificate chain, in the end-entity certificate, intermediate CA certificate, and root certificate order), which is mandatory for certificate signing.
+         ├── -profileFile       # Provisioning profile file. It is optional. The file is in p7b format when profileSigned is 1 (default), and in json format when profileSigned is 0.
+         ├── -profileSigned     # Whether the profile file is signed. The value 1 means signed, and the value 0 means unsigned. The default value is 1. This parameter is optional.
+         ├── -inFile            # Original elf file to be signed. It is mandatory.
+         ├── -signAlg           # Signing algorithm, which is mandatory for certificate signing and can be SHA256withECDSA or SHA384withECDSA.
+         ├── -keystoreFile      # Keystore file, which is mandatory for certificate signing.
+         ├── -keystorePwd       # Keystore password. It is optional.
+         ├── -outFile           # Signed file to generate. It is mandatory.
+         ├── -moduleFile        # Permission module.json file. It is optional.
+         ├── -selfSign          # Whether to use the self-sign mode. The value 1 means self-sign, and the value 0 means certificate signing. The default value is 0. This parameter is optional.
+         ├── -skipCodeSign      # Whether to skip the code signing step. The value true means to skip (only the profile and permission sections are written), and the value false means the opposite. The default value is false. This parameter is optional. It cannot be used together with -selfSign 1.
+         ├── -quiet             # Whether to enable the quiet mode for log output. The value true means enabled, and the value false means disabled. The default value is false. This parameter is optional.
+
+### API Description
+
+1. Sign a binary file.
+
+    ```
+    sign: Sign a binary file.
+         ├── -mode              # Signing mode, which can be localSign or remoteSign. It is optional. The default value is localSign.
+         ├── -keyAlias          # Key alias, which is mandatory for certificate signing and case-insensitive.
+         ├── -keyPwd            # Key password. It is optional.
+         ├── -appCertFile       # Signing certificate file (certificate chain, in the end-entity certificate, intermediate CA certificate, and root certificate order), which is mandatory for certificate signing.
+         ├── -profileFile       # Provisioning profile file. It is optional. The file is in p7b format when profileSigned is 1 (default), and in json format when profileSigned is 0.
+         ├── -profileSigned     # Whether the profile file is signed. The value 1 means signed, and the value 0 means unsigned. The default value is 1. This parameter is optional.
+         ├── -inFile            # Original elf file to be signed. It is mandatory.
+         ├── -signAlg           # Signing algorithm, which is mandatory for certificate signing and can be SHA256withECDSA or SHA384withECDSA.
+         ├── -keystoreFile      # Keystore file, which is mandatory for certificate signing.
+         ├── -keystorePwd       # Keystore password. It is optional.
+         ├── -outFile           # Signed file to generate. It is mandatory.
+         ├── -moduleFile        # Permission module.json file. It is optional.
+         ├── -selfSign          # Whether to use the self-sign mode. The value 1 means self-sign, and the value 0 means certificate signing. The default value is 0. This parameter is optional.
+         ├── -skipCodeSign      # Whether to skip the code signing step. The value true means to skip (only the profile and permission sections are written), and the value false means the opposite. The default value is false. This parameter is optional. It cannot be used together with -selfSign 1.
+         ├── -quiet             # Whether to enable the quiet mode for log output. The value true means enabled, and the value false means disabled. The default value is false. This parameter is optional.
+    ```
+
+2. Display the signature certificate chain information of a binary file.
+
+    ```
+    display-sign: Display the signature certificate chain information of a binary file.
+         ├── -inFile            # Signed elf file. It is mandatory.
+         ├── -quiet             # The quiet parameter is not available for the display-sign command. It is optional.
+    ```
+
+## Repositories Involved
+   N/A
