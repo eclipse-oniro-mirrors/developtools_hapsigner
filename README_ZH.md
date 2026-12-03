@@ -424,6 +424,7 @@ hap-sign-tool sign-app -keyAlias "openharmony application release" -signAlg "SHA
           ├── codesigning        # 代码签名模块
           ├── common             # 公共类
           ├── hap                # 签名验签
+          ├── java               # java版二进制签名工具源码
           ├── main.cpp           # 程序执行入口
           ├── profile            # profile签名验签
           ├── signer             # 签名工厂
@@ -435,7 +436,7 @@ hap-sign-tool sign-app -keyAlias "openharmony application release" -signAlg "SHA
 
 **java版本约束**
 
-- 签名工具基于Java语言开发，需要在Java8以上Java环境运行。
+- 二进制签名工具基于Java语言开发，需要在Java8以上Java环境运行。
 
 **c++版本约束**
 
@@ -449,7 +450,7 @@ hap-sign-tool sign-app -keyAlias "openharmony application release" -signAlg "SHA
 
         mvn -version
 
- 2. 下载代码，命令行打开文件目录至developtools_hapsigner/binarysigntool/java，执行命令进行编译打包
+ 2. 下载代码，命令行打开文件目录至developtools_hapsigner/binary_sign_tool/java，执行命令进行编译打包
 
         mvn package
 
@@ -463,7 +464,7 @@ hap-sign-tool sign-app -keyAlias "openharmony application release" -signAlg "SHA
 
 2. 编译命令：./build.sh --product-name ohos-sdk
 
-3. 编译产物路径：/openharmony_master/out/sdk/packages/ohos-sdk
+3. 编译产物路径：/openharmony_master/out/sdk/ohos-sdk
 
 **特别说明**：
 
@@ -496,6 +497,12 @@ java -jar binary-sign-tool.jar sign -keyAlias "openharmony application release" 
 // 本机自签名
 java -jar binary-sign-tool.jar sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1"
 
+// 跳过代码签名，仅写入profile/权限段
+java -jar binary-sign-tool.jar sign -inFile "unsigned.elf" -outFile "signed.elf" -profileFile "SgnedReleaseProfileTemplate.p7b" -moduleFile "module.json" -skipCodeSign "true"
+
+// 安静模式签名，仅输出最终结果
+java -jar binary-sign-tool.jar sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1" -quiet "true"
+
 // 输出二进制文件签名信息
 java -jar binary-sign-tool.jar display-sign -inFile "signed.elf"
 ```
@@ -508,6 +515,12 @@ binary-sign-tool sign -keyAlias "openharmony application release" -signAlg "SHA2
 // 本机自签名
 binary-sign-tool sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1"
 
+// 跳过代码签名，仅写入profile/权限段
+binary-sign-tool sign -inFile "unsigned.elf" -outFile "signed.elf" -profileFile "SgnedReleaseProfileTemplate.p7b" -moduleFile "module.json" -skipCodeSign "true"
+
+// 安静模式签名，仅输出最终结果
+binary-sign-tool sign -inFile "unsigned.elf" -outFile "signed.elf" -selfSign "1" -quiet "true"
+
 // 输出二进制文件签名信息
 binary-sign-tool display-sign -inFile "signed.elf"
 ```
@@ -515,18 +528,19 @@ binary-sign-tool display-sign -inFile "signed.elf"
 上述命令的参数说明如下:
 
     sign : 二进制文件签名
-         ├── -keyAlias          #密钥别名，必填项，不区分大小写
+         ├── -keyAlias          #密钥别名，证书签名时为必填项，不区分大小写
          ├── -keyPwd            #密钥口令，可选项
-         ├── -appCertFile       #签名证书文件（证书链，顺序为实体证书-中间CA证书-根证书），非自签名模式时为必填项
-         ├── -profileFile       #签名后的Provision Profile文件名，p7b格式，可选项
+         ├── -appCertFile       #签名证书文件（证书链，顺序为实体证书-中间CA证书-根证书），证书签名时为必填项
+         ├── -profileFile       #Provision Profile文件，可选项；profileSigned为1（默认）时为p7b格式，为0时为json格式
          ├── -profileSigned     #指示profile文件是否带有签名，1表示有签名，0表示没有签名，默认为1。可选项
          ├── -inFile            #输入的原始elf文件，必填项
-         ├── -signAlg           #签名算法，必填项，包括SHA256withECDSA / SHA384withECDSA
-         ├── -keystoreFile      #密钥库文件，非自签名模式时为必填项
+         ├── -signAlg           #签名算法，证书签名时为必填项，包括SHA256withECDSA / SHA384withECDSA
+         ├── -keystoreFile      #密钥库文件，证书签名时为必填项
          ├── -keystorePwd       #密钥库口令，可选项
          ├── -outFile           #输出签名后文件，必填项
          ├── -moduleFile        #权限module.json文件，可选项
          ├── -selfSign          #是否本机自签名模式，1表示自签名，0表示证书签名，默认为0，可选项
+         ├── -skipCodeSign      #是否跳过代码签名步骤，true表示跳过（仅写入profile/权限段），false表示不跳过，默认为false，可选项；不可与-selfSign 1同时使用
          ├── -quiet             #输出日志是否启用安静模式，true表示启用，false表示不启用，默认为false，可选项
 
 ##### 接口说明
@@ -535,18 +549,19 @@ binary-sign-tool display-sign -inFile "signed.elf"
   
     sign : 二进制文件签名
          ├── -mode              #签名模式，包括localSign，remoteSign，可选项，默认为localSign
-         ├── -keyAlias          #密钥别名，必填项，不区分大小写
+         ├── -keyAlias          #密钥别名，证书签名时为必填项，不区分大小写
          ├── -keyPwd            #密钥口令，可选项
-         ├── -appCertFile       #签名证书文件（证书链，顺序为实体证书-中间CA证书-根证书），非自签名模式时为必填项
-         ├── -profileFile       #签名后的Provision Profile文件名，p7b格式，可选项
+         ├── -appCertFile       #签名证书文件（证书链，顺序为实体证书-中间CA证书-根证书），证书签名时为必填项
+         ├── -profileFile       #Provision Profile文件，可选项；profileSigned为1（默认）时为p7b格式，为0时为json格式
          ├── -profileSigned     #指示profile文件是否带有签名，1表示有签名，0表示没有签名，默认为1。可选项
          ├── -inFile            #输入的原始elf文件，必填项
-         ├── -signAlg           #签名算法，必填项，包括SHA256withECDSA / SHA384withECDSA
-         ├── -keystoreFile      #密钥库文件，非自签名模式时为必填项
+         ├── -signAlg           #签名算法，证书签名时为必填项，包括SHA256withECDSA / SHA384withECDSA
+         ├── -keystoreFile      #密钥库文件，证书签名时为必填项
          ├── -keystorePwd       #密钥库口令，可选项
          ├── -outFile           #输出签名后文件，必填项
          ├── -moduleFile        #权限module.json文件，可选项
          ├── -selfSign          #是否本机自签名模式，1表示自签名，0表示证书签名，默认为0，可选项
+         ├── -skipCodeSign      #是否跳过代码签名步骤，true表示跳过（仅写入profile/权限段），false表示不跳过，默认为false，可选项；不可与-selfSign 1同时使用
          ├── -quiet             #输出日志是否启用安静模式，true表示启用，false表示不启用，默认为false，可选项
 
 2.输出二进制文件签名证书链信息
