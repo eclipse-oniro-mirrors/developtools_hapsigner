@@ -89,12 +89,24 @@ bool VerifyElf::ParseSignBlock(const ELFIO::elfio& elfReader)
         return false;
     }
     const char* data = sec->get_data();
+    if (data == nullptr) {
+        SIGNATURE_TOOLS_LOGE("code signature section data is null");
+        return false;
+    }
     uint64_t csBlockSize = sec->get_size();
     if (csBlockSize == 0 || csBlockSize % PAGE_SIZE != 0) {
         SIGNATURE_TOOLS_LOGE("code signature section size is not aligned");
         return false;
     }
+    if (csBlockSize < sizeof(ElfSignInfo)) {
+        SIGNATURE_TOOLS_LOGE("csBlockSize is too small: %lu", csBlockSize);
+        return false;
+    }
     const ElfSignInfo* signInfo = reinterpret_cast<const ElfSignInfo*>(data);
+    if (signInfo->signSize == 0 || (signInfo->signSize > csBlockSize - sizeof(ElfSignInfo))) {
+        SIGNATURE_TOOLS_LOGE("invalid signSize: %u", signInfo->signSize);
+        return false;
+    }
     if ((signInfo->flags & FLAG_SELF_SIGN) == FLAG_SELF_SIGN) {
         PrintMsg("code signature is self-sign");
         return true;
@@ -125,7 +137,7 @@ bool VerifyElf::PrintCertChainToCmd(std::vector<X509*>& certChain)
         PrintErrorNumberMsg("IO_ERROR", IO_ERROR, "The stdout stream may have errors");
         return false;
     }
-    uint64_t format = XN_FLAG_SEP_COMMA_PLUS; // Print according to RFC2253
+    uint64_t format = XN_FLAG_SEP_COMMA_PLUS | ASN1_STRFLGS_UTF8_CONVERT; // Print according to RFC2253
     uint64_t content = X509_FLAG_NO_EXTENSIONS | X509_FLAG_NO_ATTRIBUTES | X509_FLAG_NO_HEADER | X509_FLAG_NO_SIGDUMP;
     int num = 0;
     for (auto& cert : certChain) {
