@@ -15,6 +15,9 @@
 #include "file_utils.h"
 #include <chrono>
 #include <climits>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
 #include <fcntl.h>
 #include <fstream>
 #include <iostream>
@@ -324,6 +327,17 @@ bool FileUtils::IsRunnableFile(const std::string& name)
     return false;
 }
 
+int64_t FileUtils::GetFileLen(const std::string& file)
+{
+    std::ifstream fileStream(file, std::ios::binary | std::ios::ate);
+    if (!fileStream) {
+        return -1;
+    }
+    int64_t inputFileLength = fileStream.tellg();
+    fileStream.close();
+    return inputFileLength;
+}
+
 bool FileUtils::IsValidFile(std::string file)
 {
     struct stat fileStat;
@@ -341,18 +355,70 @@ bool FileUtils::IsValidFile(std::string file)
     return true;
 }
 
-bool FileUtils::RenameTmpFile(const std::string& tmpFile, const std::string& output)
+bool FileUtils::CopyTmpFileAndDel(const std::string& tmpFile, const std::string& output)
 {
     if (tmpFile == output) {
         return true;
     }
-    if (rename(tmpFile.c_str(), output.c_str()) != 0) {
-        PrintErrorNumberMsg("IO_ERROR", IO_ERROR,
-            "Failed to rename '" + tmpFile + "', errno: " + std::to_string(errno));
+
+    char realOutputBuf[PATH_MAX + 1] = {0};
+    std::string targetPath = output;
+    if (realpath(output.c_str(), realOutputBuf) != nullptr) {
+        targetPath = realOutputBuf;
+    }
+
+    if (rename(tmpFile.c_str(), targetPath.c_str()) == 0) {
+        SIGNATURE_TOOLS_LOGI("CopyTmpFileAndDel rename success");
+        return true;
+    }
+    SIGNATURE_TOOLS_LOGI("rename failed, errno=%d(%s), fall back to stream copy", errno, strerror(errno));
+
+    std::ifstream src(tmpFile, std::ios::binary);
+    if (!src) {
+        PrintErrorNumberMsg("FILE_NOT_FOUND", FILE_NOT_FOUND, "'" + tmpFile + "' open failed");
         return false;
     }
-    SIGNATURE_TOOLS_LOGI("RenameTmpFile success");
+    std::ofstream dst(targetPath, std::ios::binary | std::ios::trunc);
+    if (!dst) {
+        PrintErrorNumberMsg("FILE_NOT_FOUND", FILE_NOT_FOUND, "'" + targetPath + "' open failed");
+        return false;
+    }
+    SIGNATURE_TOOLS_LOGI("CopyTmpFileAndDel stream copy");
+    dst << src.rdbuf();
+    if (!dst || !src) {
+        PrintErrorNumberMsg("FILE_NOT_FOUND", FILE_NOT_FOUND, "Failed to copy file from '"
+                            + tmpFile + "' to '" + targetPath + "'");
+        return false;
+    }
+    if (unlink(tmpFile.c_str()) != 0) {
+        SIGNATURE_TOOLS_LOGE("Error: remove tmpFile");
+    }
+    SIGNATURE_TOOLS_LOGI("CopyTmpFileAndDel finish");
     return true;
+}
+
+void FileUtils::CopyPermissions(const std::string& srcFile, const std::string& dstFile)
+{
+    struct stat srcStat;
+    if (stat(srcFile.c_str(), &srcStat) != 0) {
+        SIGNATURE_TOOLS_LOGE("Failed to stat source file: %s", srcFile.c_str());
+        return;
+    }
+    if (chmod(dstFile.c_str(), srcStat.st_mode) != 0) {
+        SIGNATURE_TOOLS_LOGE("Failed to chmod destination file: %s", dstFile.c_str());
+        return;
+    }
+    SIGNATURE_TOOLS_LOGI("CopyPermissions from %s to %s, mode: %o", srcFile.c_str(), dstFile.c_str(), srcStat.st_mode);
+}
+
+bool FileUtils::IsSameFile(const std::string& file1, const std::string& file2)
+{
+    struct stat stat1;
+    struct stat stat2;
+    if (stat(file1.c_str(), &stat1) != 0 || stat(file2.c_str(), &stat2) != 0) {
+        return false;
+    }
+    return stat1.st_dev == stat2.st_dev && stat1.st_ino == stat2.st_ino;
 }
 } // namespace SignatureTools
 } // namespace OHOS

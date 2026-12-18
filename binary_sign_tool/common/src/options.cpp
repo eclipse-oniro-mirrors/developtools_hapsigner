@@ -58,6 +58,8 @@ const std::string Options::PROFILE_FILE = "profileFile";
 const std::string Options::PROFILE_SIGNED = "profileSigned";
 const std::string Options::MODULE_FILE = "moduleFile";
 const std::string Options::SELF_SIGN = "selfSign";
+const std::string Options::QUIET = "quiet";
+const std::string Options::SKIP_CODE_SIGN = "skipCodeSign";
 
 char* Options::GetChars(const std::string& key)
 {
@@ -146,13 +148,6 @@ bool Options::IsEmpty(const std::string& cs)
         return true;
     }
     return false;
-}
-
-bool Options::GetBool(const std::string& key)
-{
-    auto value = (*this)[key];
-    bool* stringPtr = std::get_if<bool>(&value);
-    return *stringPtr;
 }
 
 bool Options::Exists(const std::string& key)
